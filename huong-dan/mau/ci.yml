@@ -1,0 +1,38 @@
+name: VIMARU CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  compose-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Tạo cấu hình tạm cho CI
+        run: node scripts/tao-env.mjs
+      - name: Kiểm tra cấu hình và chạy ba dịch vụ
+        run: |
+          docker compose config --quiet
+          docker compose up -d --build --wait --wait-timeout 120
+          docker compose ps
+      - name: Kiểm tra giao diện, JWT và dữ liệu thử
+        run: |
+          curl -fsS http://127.0.0.1:8080/admin | grep -q 'id="root"'
+          node --env-file=.env scripts/kiem-tra.mjs --crud
+      - name: Xem log nếu lỗi
+        if: failure()
+        run: docker compose logs --tail=50
+      - name: Dừng dịch vụ trên runner tạm
+        if: always()
+        run: docker compose down
